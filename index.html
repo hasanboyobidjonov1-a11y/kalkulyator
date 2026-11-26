@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kalkulyator</title>
+<style>
+:root{
+  --bg:#dde8ea; --panel:#f6fafa; --ink:#10303a; --muted:#5b7a83;
+  --key:#ffffff; --fn:#e4ecee; --op:#cde6e9; --op-ink:#0e5f6c;
+  --eq:#e8a82e; --eq-ink:#2b1d00;
+  --screen:#143f73; --screen-ink:#f2f7fa; --screen-muted:#9db8d6;
+  --edge:#c3d3d7;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0c171c; --panel:#15252c; --ink:#e4eef1; --muted:#8ca5ad;
+    --key:#1f343c; --fn:#2a414a; --op:#1b4b55; --op-ink:#9fe0ea;
+    --screen:#0a2144; --screen-ink:#f2f7fa; --screen-muted:#7f9cc0;
+    --edge:#27404a;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0c171c; --panel:#15252c; --ink:#e4eef1; --muted:#8ca5ad;
+  --key:#1f343c; --fn:#2a414a; --op:#1b4b55; --op-ink:#9fe0ea;
+  --screen:#0a2144; --screen-ink:#f2f7fa; --screen-muted:#7f9cc0;
+  --edge:#27404a;
+}
+*{box-sizing:border-box}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{
+  margin:0;height:100%;background:var(--bg);color:var(--ink);
+  font-family:"Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif;
+  display:grid;place-items:center;padding:16px;
+}
+.calc{
+  width:100%;max-width:360px;background:var(--panel);
+  border:1px solid var(--edge);border-radius:28px;padding:14px;
+  box-shadow:0 18px 40px -22px rgba(16,48,58,.55);
+}
+.screen{
+  background:var(--screen);color:var(--screen-ink);border-radius:18px;
+  padding:16px 18px 14px;margin-bottom:14px;min-height:118px;
+  display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;
+  overflow:hidden;
+}
+.hist{
+  min-height:1.4em;font-size:15px;color:var(--screen-muted);
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.out{
+  font-size:46px;font-weight:600;line-height:1.15;letter-spacing:-.02em;
+  font-variant-numeric:tabular-nums;white-space:nowrap;margin-top:4px;
+}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+button{
+  font:inherit;font-size:22px;font-weight:500;height:64px;border:0;border-radius:18px;
+  background:var(--key);color:var(--ink);cursor:pointer;
+  box-shadow:0 1px 0 var(--edge);
+  transition:transform .08s ease, filter .12s ease;
+  -webkit-tap-highlight-color:transparent;
+}
+button:hover{filter:brightness(.96)}
+button:active{transform:scale(.95)}
+button:focus-visible{outline:3px solid var(--op-ink);outline-offset:2px}
+button.fn{background:var(--fn);color:var(--muted)}
+button.op{background:var(--op);color:var(--op-ink);font-size:26px}
+button.eq{background:var(--eq);color:var(--eq-ink);font-weight:700;font-size:28px}
+@media (prefers-reduced-motion: reduce){button{transition:none}button:active{transform:none}}
+@media (max-width:360px){button{height:58px}.out{font-size:40px}}
+</style>
+</head>
+<body>
+<main class="calc" aria-label="Kalkulyator">
+  <div class="screen" aria-live="polite">
+    <div class="hist" id="hist"></div>
+    <div class="out" id="out">0</div>
+  </div>
+  <div class="keys">
+    <button class="fn" data-k="C" aria-label="Hammasini oʻchirish">C</button>
+    <button class="fn" data-k="back" aria-label="Oxirgi raqamni oʻchirish">⌫</button>
+    <button class="fn" data-k="%" aria-label="Foiz">%</button>
+    <button class="op" data-k="/" aria-label="Boʻlish">÷</button>
+
+    <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+    <button class="op" data-k="*" aria-label="Koʻpaytirish">×</button>
+
+    <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+    <button class="op" data-k="-" aria-label="Ayirish">−</button>
+
+    <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+    <button class="op" data-k="+" aria-label="Qoʻshish">+</button>
+
+    <button class="fn" data-k="sign" aria-label="Ishorani almashtirish">±</button>
+    <button data-k="0">0</button>
+    <button data-k="." aria-label="Verguldan keyingi qism">,</button>
+    <button class="eq" data-k="=" aria-label="Natija">=</button>
+  </div>
+</main>
+
+<script>
+(function () {
+  var cur = "0", acc = null, op = null, fresh = false, hist = "", err = false;
+  var SYM = { "+": "+", "-": "−", "*": "×", "/": "÷" };
+  var outEl = document.getElementById("out");
+  var histEl = document.getElementById("hist");
+
+  function clean(n) {
+    if (!isFinite(n)) return null;
+    return String(parseFloat(n.toPrecision(12)));
+  }
+  function show(s) {
+    if (s.indexOf("e") !== -1 || err) return s;
+    var neg = s.charAt(0) === "-", p = (neg ? s.slice(1) : s).split(".");
+    p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, "\u2009");
+    return (neg ? "−" : "") + p[0] + (p.length > 1 ? "," + p[1] : "");
+  }
+  function render() {
+    var t = show(cur);
+    outEl.textContent = t;
+    outEl.style.fontSize = t.length > 14 ? "26px" : t.length > 10 ? "34px" : "";
+    histEl.textContent = hist;
+  }
+  function fail() {
+    err = true; cur = "Nolga boʻlib boʻlmaydi"; acc = null; op = null; hist = ""; fresh = true;
+  }
+  function calc(a, b, o) {
+    if (o === "+") return a + b;
+    if (o === "-") return a - b;
+    if (o === "*") return a * b;
+    if (o === "/") return b === 0 ? null : a / b;
+  }
+  function reset() { cur = "0"; acc = null; op = null; fresh = false; hist = ""; err = false; }
+
+  function press(k) {
+    if (err && k !== "C") reset();
+    if (/^[0-9]$/.test(k)) {
+      if (fresh) { cur = "0"; fresh = false; }
+      if (cur === "0") cur = k;
+      else if (cur === "-0") cur = "-" + k;
+      else if (cur.replace(/[-.]/g, "").length < 15) cur += k;
+    } else if (k === ".") {
+      if (fresh) { cur = "0"; fresh = false; }
+      if (cur.indexOf(".") === -1) cur += ".";
+    } else if (k === "C") {
+      reset();
+    } else if (k === "back") {
+      if (fresh) return;
+      cur = cur.length > 1 && !(cur.length === 2 && cur.charAt(0) === "-") ? cur.slice(0, -1) : "0";
+    } else if (k === "sign") {
+      if (cur !== "0") cur = cur.charAt(0) === "-" ? cur.slice(1) : "-" + cur;
+    } else if (k === "%") {
+      var v = parseFloat(cur);
+      var r = op !== null && acc !== null ? acc * v / 100 : v / 100;
+      cur = clean(r); fresh = false;
+    } else if (SYM[k]) {
+      if (op !== null && !fresh) {
+        var res = calc(acc, parseFloat(cur), op);
+        if (res === null || clean(res) === null) { fail(); return render(); }
+        acc = parseFloat(clean(res));
+        cur = clean(res);
+      } else {
+        acc = parseFloat(cur);
+      }
+      op = k; fresh = true;
+      hist = show(String(acc)) + " " + SYM[k];
+    } else if (k === "=") {
+      if (op === null) return;
+      var b = parseFloat(cur), out = calc(acc, b, op);
+      if (out === null || clean(out) === null) { fail(); return render(); }
+      hist = show(String(acc)) + " " + SYM[op] + " " + show(String(b)) + " =";
+      cur = clean(out); acc = null; op = null; fresh = true;
+    }
+    render();
+  }
+
+  document.querySelector(".keys").addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (b) press(b.dataset.k);
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key;
+    if (/^[0-9]$/.test(k) || "+-*/%".indexOf(k) !== -1 && k.length === 1) press(k);
+    else if (k === "." || k === ",") press(".");
+    else if (k === "Enter" || k === "=") press("=");
+    else if (k === "Backspace") press("back");
+    else if (k === "Escape" || k === "Delete") press("C");
+    else return;
+    e.preventDefault();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
